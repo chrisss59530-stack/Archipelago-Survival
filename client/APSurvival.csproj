@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion>
+  <AssemblyName>APSurvival</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  <SevenDaysToDiePath Condition="'$(SevenDaysToDiePath)'==''">C:\Program Files (x86)\Steam\steamapps\common\7 Days To Die</SevenDaysToDiePath>
+  <ManagedDir>$(SevenDaysToDiePath)\7DaysToDie_Data\Managed</ManagedDir>
+  <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+ </PropertyGroup>
+ <Target Name="VerifyGame" BeforeTargets="ResolveReferences">
+  <Error Condition="!Exists('$(ManagedDir)\Assembly-CSharp.dll')" Text="Install 7 Days to Die first."/>
+ </Target>
+ <ItemGroup>
+  <Compile Include="Client\*.cs"/>
+  <EmbeddedResource Condition="Exists('Audio/reward-sent.wav')" Include="Audio/reward-sent.wav" LogicalName="APSurvival.reward-sent.wav"/>
+  <EmbeddedResource Condition="Exists('Audio/reward-received.wav')" Include="Audio/reward-received.wav" LogicalName="APSurvival.reward-received.wav"/>
+  <Reference Include="UnityEngine.AudioModule"><HintPath>$(ManagedDir)/UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+  <PackageReference Include="Archipelago.MultiClient.Net" Version="6.7.1"/>
+  <Reference Include="Assembly-CSharp"><HintPath>$(ManagedDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine"><HintPath>$(ManagedDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference><Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="LogLibrary"><HintPath>$(ManagedDir)\LogLibrary.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="0Harmony"><HintPath>$(SevenDaysToDiePath)\Mods\0_TFP_Harmony\0Harmony.dll</HintPath><Private>false</Private></Reference>
+ </ItemGroup>
+</Project>

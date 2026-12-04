@@ -1,0 +1,10 @@
+bin/
+obj/
+__pycache__/
+*.pyc
+*.wav
+*.dll
+*.pdb
+*.zip
+*.apworld
+.env

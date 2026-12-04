@@ -1,0 +1,1 @@
+﻿<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net9.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Compile Include="..\Client\DurableInbox.cs" Link="DurableInbox.cs"/><Compile Include="..\Client\Catalog.cs" Link="Catalog.cs"/><PackageReference Include="Archipelago.MultiClient.Net" Version="6.7.1"/></ItemGroup></Project>
