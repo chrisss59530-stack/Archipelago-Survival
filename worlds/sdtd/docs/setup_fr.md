@@ -16,3 +16,5 @@ et Archipelago 0.6.8 avec le fichier sdtd.apworld correspondant pour le généra
 Gardez de la place dans votre inventaire. Ne rejouez pas une livraison signalée incertaine sans vérifier la sauvegarde.
 L'hôte génère le Multiworld avec les fichiers YAML et sdtd.apworld puis peut héberger le ZIP sur archipelago.gg.
 Les joueurs n'ont pas besoin du générateur. Ne mélangez jamais deux seeds dans une même sauvegarde.
+
+Utilisez `ws://` pour un serveur sans TLS et `wss://` pour un serveur securise. Entrez le port separement. Un nom de serveur distant sans prefixe utilise WSS ; une adresse de boucle locale utilise WS. Les largages optionnels necessitent des largages actifs en jeu et un client compatible protocole 4.

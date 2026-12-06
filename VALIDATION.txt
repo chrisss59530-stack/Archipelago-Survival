@@ -1,16 +1,7 @@
-ARCHIPELAGO SURVIVAL 0.2.1 - VALIDATION 4 DECEMBRE 2026
-Compatibility: 7 Days to Die 3.4.0 b10 Steam Windows solo sans EAC; AP 0.6.8.
-AP 0.6.8: 68 tests, 3495 sous-tests passes; branche main 8d0b720: 68 tests, 3496 sous-tests passes.
-Journal: 17/17 regression tests passes, verifies de nouveau avant le packaging.
-R5b: 15/15, vraie connexion WS, fabrication hors connexion, coupure TCP, reconnexion, envoi des checks.
-R6b: 12/12, WSS public, 29 types physiques reconnus, permis de depart, hache, reception et ajout objet reel.
-Tracker R6b: Goal Completed (105/105 apres liberation automatique; pas un test physique de tous les checks).
-Inventaire et redemarrage: 8/8 + 6/6; inventaire sature, recompense en attente puis recuperation unique, sauvegarde et redemarrage du processus.
-Lune de sang: evenement natif, 2 vrais zombies, joueur vivant, acquittement serveur; horloge acceleree et God Mode. Rapport R8 7/8: echec de selection de mission non proposee, sans impact sur la lune de sang.
-Tutoriel marchand: mission native terminee (8/9, derniere offre normale absente). Terrain endommage par API native, transfert de fournitures et retour reel.
-Mission normale Tier 1 fetch: 6/7 a la premiere passe (recompense non initialisee par robot), puis reprise de sauvegarde 6/6, recompense reelle, evenement natif et acquittement du serveur. Aucun evenement de reussite artificiel.
-Generation Multiworld a 3: 1053 items. Echanges hybrides testes avec clients virtuels pour les deux autres jeux; pas une partie complete a trois joueurs humains.
-Production: 0 erreur, 0 avertissement; robot de test exclu; DLL installee identique au package.
-Non exhaustif: autres types/niveaux de quetes non verifies physiquement individuellement; migration de port en jeu, page WebWorld et revue officielle non confirmees. Tests assistes, pas une partie complete normale.
-Audio vocal: provenance et droits de redistribution publique non confirmes. Ne pas publier les fichiers audio ou binaires les contenant avant clarification.
-Version autonome de validation, pas encore officiellement acceptee par Archipelago.
+0.2.2 candidate, 2026-12-06. Local automated and assisted native QA (not a human playthrough).
+24/24 classic quest scenarios; 30/30 biome-tier scenarios across five traders on one map. 29 new biome ACKs, one prior ACK. God mode, teleportation and accelerated damage used; no injected quest completion. 2436 kills on the five-trader run.
+1000/1000 earlier seed matrix, 60/60 additional configurations with airdrops, across solo, duo and multi-game combinations. Generation logic checked, not 1060 native playthroughs. 36 Python tests, 2699 subtests, 2 warnings; 31 C# regression checks. Some unrelated worlds were unavailable due to missing optional dependencies.
+Native protocol 4 local WS login, full inventory protection, progressive reward delivery after space freed, duplicate claim prevention. Native airdrop opened, content remained available, ACK 7110401. First attempt failed, corrected second attempt passed. Native crate is destroyed on close, so re-opening was blocked; deduplication and offline import tested in unit tests.
+DeathLink local death received by independent protocol peer; remote death caused native death. No echo observed during 38 seconds before peer timeout (planned 45s observation incomplete). Automatic QA spawn and respawn succeeded; QA code excluded from public source.
+Earlier client hosted WSS and restart tests passed. Current client WS and WSS address parsing tested; current hosted WSS runtime and complete human playthrough not repeated. No upstream approval or official CI pass claimed. Audio-free public client differs from local voice-enabled test binary.
+Upstream main b346874: 36 targeted world tests, 2699 subtests; combined world, manifest and general option tests: 173 passed, 12514 subtests, 3 warnings on Python 3.13 (not full CI). Public audio-free build: 0 errors, 0 warnings; 31 C# regression checks passed.

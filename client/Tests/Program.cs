@@ -35,7 +35,18 @@ static class Program {
    Assert(epicReload.Checks().Length==2000&&epicReload.ClaimCache("pos-2000",7120000,2000,new long[0])==0,"2000 cache checks survive restart");
    var retry=new DurableInbox(path,"full|0|1","save");retry.Remember(0,7100001);retry.Begin(0);retry.ReturnUnapplied(0);
    Assert(retry.Pending().Count()==1&&retry.UncertainCount==0,"known unapplied reward remains pending");
-     var offline=new DurableInbox(path,"offline","testsave");
+     var gear=new DurableInbox(path,"gear","save");
+   gear.Remember(0,7100031);gear.Remember(1,7100032);gear.Remember(2,7100031);gear.Remember(3,7100031);
+   Assert(gear.RewardOrdinal(3,7100031)==3&&gear.RewardOrdinal(2,7100031)==2,"progressive reward tier follows received order");
+   gear.Begin(2);gear.Finish(2);gear.Begin(0);
+   var gearReload=new DurableInbox(path,"gear","save");
+   Assert(gearReload.RewardOrdinal(3,7100031)==3,"progressive tiers survive out-of-order claims and restart");
+   var nights=new DurableInbox(path,"nights","save");
+   Assert(nights.RecordHordeDay(8)==1&&nights.RecordHordeDay(8)==1,"same blood moon counted once");
+   Assert(nights.RecordHordeDay(15)==2,"distinct blood moon counted");
+   var reloadedNights=new DurableInbox(path,"nights","save");
+   Assert(reloadedNights.RecordHordeDay(15)==2&&reloadedNights.RecordHordeDay(22)==3,"blood moon history survives restart");
+   var offline=new DurableInbox(path,"offline","testsave");
    offline.RecordCheck(7110014,"Milestone: Survive First Horde Night");
    offline.ClaimCache("before-login",7120000,2000,new long[0]);
    offline.ClaimCache("second-offline",7120000,2000,new long[0]);
@@ -50,6 +61,19 @@ static class Program {
    afterRestart.ClaimCache("third-offline",7120000,2000,new long[0]);
    live.ImportDiscoveries(afterRestart,7120000,60,allowed,new long[]{7120001});
    Assert(live.Checks().Length==4,"offline discoveries survive restart and merge once");
+   var drops=new DurableInbox(path,"airdrop","testsave");
+   Assert(drops.ClaimCache("airdrop-entity-42",Catalog.AirdropBase,5,new long[0])==Catalog.AirdropBase+1,"first native crate allocates independent check");
+   Assert(drops.ClaimCache("airdrop-entity-42",Catalog.AirdropBase,5,new long[0])==0,"reopened airdrop does not repeat");
+   Assert(drops.ClaimCache("airdrop-entity-43",Catalog.AirdropBase,0,new long[0])==0,"disabled airdrop does not allocate");
+   var dropReload=new DurableInbox(path,"airdrop","testsave");
+   Assert(dropReload.ClaimCache("airdrop-entity-42",Catalog.AirdropBase,5,new long[0])==0,"airdrop dedup after restart");
+   var dropOffline=new DurableInbox(path,"airdrop-offline","testsave");dropOffline.ClaimCache("airdrop-entity-42",Catalog.AirdropBase,100,new long[0]);dropOffline.ClaimCache("airdrop-entity-44",Catalog.AirdropBase,100,new long[0]);
+   dropReload.ImportDiscoveries(dropOffline,Catalog.CacheBase,60,new[]{Catalog.AirdropBase+1,Catalog.AirdropBase+2},new long[0]);
+   Assert(dropReload.Checks().Length==2,"offline airdrops merge without duplicates");
+   Assert(SurvivalClient.ParseServerUri("ws://127.0.0.1",38294).AbsoluteUri=="ws://127.0.0.1:38294/","explicit local WS address");
+   Assert(SurvivalClient.ParseServerUri("wss://archipelago.gg",51151).AbsoluteUri=="wss://archipelago.gg:51151/","explicit secure WSS address");
+   Assert(SurvivalClient.ParseServerUri("127.0.0.1",38294).Scheme=="ws"&&SurvivalClient.ParseServerUri("archipelago.gg",51151).Scheme=="wss","secure default for remote hosts");
+   try{SurvivalClient.ParseServerUri("https://example.com",443);throw new Exception("invalid scheme accepted");}catch(ArgumentException){Console.WriteLine("PASS non-WebSocket scheme rejected");}
   }finally{Directory.Delete(path,true);}
  }
  // Compile-only verification of the MultiClient.Net APIs used by the new client.

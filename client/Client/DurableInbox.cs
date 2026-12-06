@@ -47,6 +47,15 @@ internal sealed class DurableInbox {
     internal IEnumerable<int> Pending() {return Directory.GetFiles(path,"*.pending").Select(f=>int.Parse(Path.GetFileNameWithoutExtension(f),CultureInfo.InvariantCulture)).OrderBy(i=>i);}
     internal int UncertainCount {get{return Directory.GetFiles(path,"*.claiming").Length;}}
     internal long Item(int index) {return long.Parse(File.ReadAllText(Entry(index,"pending")),CultureInfo.InvariantCulture);}
+    internal int RewardOrdinal(int index,long id) {
+        if(index<0)throw new ArgumentOutOfRangeException("index");
+        string expected=id.ToString(CultureInfo.InvariantCulture);int n=0;
+        for(int i=0;i<=index;i++)foreach(var state in new[]{"pending","claiming","done"}) {
+            var f=Entry(i,state);if(!File.Exists(f))continue;
+            if(File.ReadAllText(f)==expected)n++;break;
+        }
+        return n;
+    }
     internal bool HasItem(long id) {
         string expected=id.ToString(CultureInfo.InvariantCulture);
         return new[]{"pending","claiming","done"}.Any(s=>Directory.GetFiles(path,"*."+s).Any(f=>File.ReadAllText(f)==expected));
@@ -54,6 +63,12 @@ internal sealed class DurableInbox {
     internal void Begin(int index) {File.Move(Entry(index,"pending"),Entry(index,"claiming"));}
     internal void Finish(int index) {File.Move(Entry(index,"claiming"),Entry(index,"done"));}
     internal void ReturnUnapplied(int index) {File.Move(Entry(index,"claiming"),Entry(index,"pending"));}
+    internal int RecordHordeDay(int day) {
+        if(day<1)throw new ArgumentOutOfRangeException("day");
+        string file=Path.Combine(path,day.ToString(CultureInfo.InvariantCulture)+".horde");
+        if(!File.Exists(file))AtomicCreate(file,"native blood moon survival");
+        return Directory.GetFiles(path,"*.horde").Length;
+    }
     string Check(long id) {return Path.Combine(path,id.ToString(CultureInfo.InvariantCulture)+".check");}
     internal void RecordCheck(long id,string key) {
         string file=Check(id);
@@ -69,6 +84,8 @@ internal sealed class DurableInbox {
         foreach(var entry in source.CheckEntries()) {
             if(entry.Key>cacheBase&&entry.Key<=cacheBase+2000) {
                 ClaimCache(entry.Value,cacheBase,cacheCount,acknowledged);
+            } else if(entry.Key>Catalog.AirdropBase&&entry.Key<=Catalog.AirdropBase+Catalog.MaxAirdrops) {
+                ClaimCache(entry.Value,Catalog.AirdropBase,permitted.Count(id=>id>Catalog.AirdropBase&&id<=Catalog.AirdropBase+Catalog.MaxAirdrops),acknowledged);
             } else if(permitted.Contains(entry.Key)&&!acknowledged.Contains(entry.Key)) {
                 RecordCheck(entry.Key,entry.Value);
             }

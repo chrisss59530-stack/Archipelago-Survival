@@ -81,3 +81,24 @@ FIXED = {
 
 CACHE_BASE = 7120000
 MAX_CACHES = 2000
+
+
+# Stable extension IDs; never renumber legacy locations.
+BIOME_NAMES = ('Forest', 'Desert', 'Snow', 'Wasteland', 'Burnt Forest')
+BIOME_QUESTS = {f'Biome Quest: {biome}: Tier {tier}': 7110100 + index * 6 + tier
+                for index, biome in enumerate(BIOME_NAMES) for tier in range(1, 7)}
+HORDE_CHECKS = {f'Milestone: Survive Horde Night {n}': 7110200 + n for n in range(2, 11)}
+FIXED.update(BIOME_QUESTS)
+FIXED.update(HORDE_CHECKS)
+ITEMS.update({'Slow Trap': 7100030})
+
+PROGRESSIVE_REWARDS = {'Progressive Tool': (7100031, 3), 'Progressive Melee Weapon': (7100032, 3), 'Progressive Vehicle': (7100033, 5)}
+ITEMS.update({name: data[0] for name, data in PROGRESSIVE_REWARDS.items()})
+
+COMBAT_CHECKS = {f'Combat: Kill {n} Zombies': 7110300 + i for i, n in enumerate((10, 25, 50, 100, 200, 500, 1000), 1)}
+COMBAT_CHECKS.update({f'Combat: Kill {name}': 7110310 + i for i, name in enumerate(('Feral', 'Radiated', 'Charged', 'Cop', 'Demolisher'), 1)})
+FIXED.update(COMBAT_CHECKS)
+
+AIRDROP_BASE = 7110400
+AIRDROP_CHECKS = {f"Airdrop: Supply Crate {n:03d}": AIRDROP_BASE + n for n in range(1, 101)}
+FIXED.update(AIRDROP_CHECKS)

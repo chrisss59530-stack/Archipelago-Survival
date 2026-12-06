@@ -14,6 +14,9 @@ using UnityEngine;
 public sealed class ModApi : IModApi {
     GameObject panel;
     public void InitMod(Mod mod) {
+#if APSURVIVAL_QA
+        QAAutoSpawn.Install();
+#endif
         ModEvents.GameStartDone.RegisterHandler(Start);
         ModEvents.GameShutdown.RegisterHandler(Stop);
     }
@@ -33,9 +36,9 @@ public sealed partial class SurvivalClient : MonoBehaviour {
     ArchipelagoSession session;
     DurableInbox inbox;
     Harmony harmony;
-    string host="archipelago.gg", port="", slot="", password="", status="Not connected";
+    string host="archipelago.gg", port="38281", slot="Chris", password="", status="Not connected";
     bool open=true,goalSent,hooked;
-    int count,goal,received;
+    int count,goal,received; long[][] goalGroups; bool goalAny;
     float next;
     readonly ConcurrentQueue<string> networkNotices = new ConcurrentQueue<string>();
     readonly List<string> recentNotices = new List<string>();
@@ -64,7 +67,7 @@ public sealed partial class SurvivalClient : MonoBehaviour {
 #endif
         var q=QuestEventManager.Current;
         if(q!=null) {
-            q.QuestComplete+=Quest; q.CraftItem+=Craft; q.BiomeEnter+=Biome; q.BloodMoonSurvive+=Horde;hooked=true;
+            q.QuestComplete+=Quest; q.CraftItem+=Craft; q.BiomeEnter+=Biome; q.BloodMoonSurvive+=Horde;q.EntityKill+=CombatKill;hooked=true;
         }
         try {
             var method=AccessTools.Method(typeof(TEFeatureStorage),"OnLockResponseLocal",new[]{typeof(bool),typeof(PooledBinaryReader),typeof(ushort)});
@@ -72,17 +75,18 @@ public sealed partial class SurvivalClient : MonoBehaviour {
                 harmony=new Harmony("apsurvival.reboot");
                 harmony.Patch(method,postfix:new HarmonyMethod(typeof(SurvivalClient),nameof(Loot)));
                 Log.Out("[AP Survival] Storage lock-response hook installed");
+                InstallExtendedHooks();
             } else status="Loot hook unavailable in this game version";
         } catch(Exception e){Log.Error("[AP Survival] Loot hook: "+e);}
     }
     void OnDestroy() {
         var q=QuestEventManager.Current;
-        if(hooked&&q!=null){q.QuestComplete-=Quest;q.CraftItem-=Craft;q.BiomeEnter-=Biome;q.BloodMoonSurvive-=Horde;}
+        if(hooked&&q!=null){q.QuestComplete-=Quest;q.CraftItem-=Craft;q.BiomeEnter-=Biome;q.BloodMoonSurvive-=Horde;q.EntityKill-=CombatKill;}
         if(harmony!=null)harmony.UnpatchSelf();
         Disconnect();DisposeRewardAudio();active=null;
     }
     void Disconnect(){
-        reconnectArmed=false;socketLost=false;boundIdentity=null;sendTask=null;sendingGoal=false;
+        ResetDeathLink();reconnectArmed=false;socketLost=false;boundIdentity=null;sendTask=null;sendingGoal=false;
         var old=session;session=null;
         if(old!=null)try{old.Socket.DisconnectAsync();}catch{}
         inbox=null;available.Clear();checkedIds.Clear();received=0;goalSent=false;
@@ -93,19 +97,23 @@ public sealed partial class SurvivalClient : MonoBehaviour {
     void ConnectCore(bool retry) {
         if(!retry)Disconnect();
         else {var old=session;session=null;if(old!=null)try{old.Socket.DisconnectAsync();}catch{};}
-        var previousInbox=inbox;
+        ResetDeathLink();var previousInbox=inbox;
         socketLost=false;sendTask=null;sendingGoal=false;
         ArchipelagoSession candidate=null;
         try {
             int p;if(!int.TryParse(port,out p)||p<1||p>65535)throw new Exception("Invalid port");
-            candidate=ArchipelagoSessionFactory.CreateSession(host.Trim(),p);
+            candidate=ArchipelagoSessionFactory.CreateSession(ParseServerUri(host,p));
             var result=candidate.TryConnectAndLogin("7 Days to Die",slot.Trim(),ItemsHandlingFlags.AllItems,version:new Version(0,6,8),requestSlotData:true,password:password);
             var ok=result as LoginSuccessful;
             if(ok==null)throw new Exception("Login rejected; check server, slot and password");
             var d=ok.SlotData;
-            if(!d.ContainsKey("protocol")||Convert.ToInt32(d["protocol"])!=1)throw new Exception("Wrong APWorld version");
+            int protocol=d.ContainsKey("protocol")?Convert.ToInt32(d["protocol"]):0; if(protocol!=1&&protocol!=2&&protocol!=3&&protocol!=4)throw new Exception("Wrong APWorld version");
             count=Convert.ToInt32(d["cache_count"]);goal=Convert.ToInt32(d["goal"]);
             if(!new[]{60,120,240,500,1000,2000}.Contains(count)||goal<0||goal>3)throw new Exception("Invalid slot data");
+            var legacyGoal=new[]{"Milestone: Level 10","Milestone: Level 20","Milestone: Survive First Horde Night","Milestone: Level 40"}[goal];
+            goalGroups=protocol==1?new[]{new[]{Catalog.Checks[legacyGoal]}}:Newtonsoft.Json.Linq.JToken.FromObject(d["goal_groups"]).ToObject<long[][]>();
+            goalAny=protocol>=2&&Convert.ToBoolean(d["goal_any"]);
+            if(goalGroups==null||goalGroups.Length==0||goalGroups.Any(g=>g==null||g.Length==0||g.Any(id=>!Catalog.Checks.ContainsValue(id)||!candidate.Locations.AllLocations.Contains(id))))throw new Exception("Invalid goal groups");
             string seed=candidate.RoomState.Seed;
             if(string.IsNullOrEmpty(seed))throw new Exception("Missing server seed");
             string save=GamePrefs.GetString(EnumGamePrefs.GameWorld)+"|"+GamePrefs.GetString(EnumGamePrefs.GameName);
@@ -138,6 +146,7 @@ public sealed partial class SurvivalClient : MonoBehaviour {
                     networkNotices.Enqueue("ENVOYE A "+sent.Receiver.Name+" : "+sent.Item.ItemName);
             };
             inbox=newInbox;boundIdentity=identity;session=candidate;candidate=null;status="Connected";received=0;goalSent=false;next=0;reconnectArmed=true;retryAt=0;
+            ConfigureDeathLink(protocol>=3&&d.ContainsKey("death_link")&&Convert.ToBoolean(d["death_link"]));
 #if !APSURVIVAL_QA
             SaveConnectionProfile(true);
 #endif
@@ -153,7 +162,7 @@ public sealed partial class SurvivalClient : MonoBehaviour {
     void Quest(FastTags<TagGroup.Global> tags,QuestClass quest){string n;if(quest!=null&&quests.TryGetValue(quest.ID.ToLowerInvariant(),out n))Check(n);}
     void Craft(ItemStack stack){string n;if(stack!=null&&stack.itemValue!=null&&stack.itemValue.ItemClass!=null&&crafts.TryGetValue(stack.itemValue.ItemClass.GetItemName(),out n))Check("Craft: "+n);}
     void Biome(BiomeDefinition b){string n;if(b!=null&&biomes.TryGetValue(b.m_sBiomeName,out n))Check("Biome: "+n);}
-    void Horde(){Check("Milestone: Survive First Horde Night");}
+    void Horde(){RecordHordeSurvival();}
     static void Loot(TEFeatureStorage __instance,bool __0,bool __result) {
         var a=active;if(!__0||!__result||a==null||(a.inbox==null&&a.offlineJournal==null)||__instance==null)return;
         try {
@@ -178,11 +187,11 @@ public sealed partial class SurvivalClient : MonoBehaviour {
             Log.Out("[AP Survival] "+notice);
             QueueRewardAudio(notice);
         }
-        TickRewardAudio();
+        TickRewardAudio(); TickDeathLink();
         if(Time.realtimeSinceStartup>=nextOfflineScan){
             nextOfflineScan=Time.realtimeSinceStartup+2f;
             var localPlayer=GameManager.Instance?.World?.GetPrimaryPlayer();
-            if(localPlayer!=null)foreach(int level in new[]{5,10,20,40})if(localPlayer.Progression.Level>=level)Check("Milestone: Level "+level);
+            if(localPlayer!=null){foreach(int level in new[]{5,10,20,40})if(localPlayer.Progression.Level>=level)Check("Milestone: Level "+level);CheckCombatMilestones(localPlayer);}
         }
         if(session!=null&&!session.Socket.Connected)socketLost=true;
         if(sendTask!=null){
@@ -218,10 +227,10 @@ public sealed partial class SurvivalClient : MonoBehaviour {
             }
             
             
-            var pending=inbox.Checks().Where(id=>available.Contains(id)&&!checkedIds.Contains(id)).Take(128).ToArray();
+            TickTraps(); var pending=inbox.Checks().Where(id=>available.Contains(id)&&!checkedIds.Contains(id)).Take(128).ToArray();
             if(sendTask==null&&pending.Length>0)SendPacket(new LocationChecksPacket{Locations=pending});
-            string objective=new[]{"Milestone: Level 10","Milestone: Level 20","Milestone: Survive First Horde Night","Milestone: Level 40"}[goal];
-            if(sendTask==null&&!goalSent&&inbox.HasItem(Catalog.Permit)&&checkedIds.Contains(Catalog.Checks[objective])){
+            bool objectivesMet=goalGroups!=null&&(goalAny?goalGroups.Any(g=>g.All(checkedIds.Contains)):goalGroups.All(g=>g.All(checkedIds.Contains)));
+            if(sendTask==null&&!goalSent&&inbox.HasItem(Catalog.Permit)&&objectivesMet){
                 SendPacket(new StatusUpdatePacket{Status=ArchipelagoClientState.ClientGoal},true);
             }
         }catch(Exception e){status=e.Message;}
@@ -230,15 +239,18 @@ public sealed partial class SurvivalClient : MonoBehaviour {
         try {
             var player=GameManager.Instance?.World?.GetPrimaryPlayer();if(player==null)return;
             long id=inbox.Item(index);
-            if(id==Catalog.Permit){inbox.Begin(index);inbox.Finish(index);return;}
-            var value=ItemClass.GetItem(Catalog.Items[id],false);
+            if(id==Catalog.Permit){inbox.Begin(index);inbox.Finish(index);return;} if(id==7100030)return;
+            var value=ItemClass.GetItem(RewardNativeName(index,id),false);
             if(value==null||value.type<=0||value.ItemClass==null){status="Unknown game item; kept in inbox";return;}
             var inventory=LocalPlayerUI.GetUIForPlayer(player)?.xui?.PlayerInventory;
             if(inventory==null||player.IsDead())return;
             if(inventory.CountAvailableSpaceForItem(value)<1){status="Inventaire plein : recompense conservee";return;}
             inbox.Begin(index);
             // Never automatically replay an ambiguous inventory mutation.
-            if(inventory.AddItem(new ItemStack(value,1)))inbox.Finish(index);
+            var stack=new ItemStack(value,1); int before=inventory.GetItemCount(value);
+            bool added=inventory.AddItem(stack); int after=inventory.GetItemCount(value);
+            if(added && stack.count==0 && after==before+1)inbox.Finish(index);
+            else if(!added && stack.count==1 && after==before){inbox.ReturnUnapplied(index);status="Inventaire plein ou objet refuse : recompense conservee";}
             else {status="Delivery uncertain; item quarantined for review";}
         }catch(Exception e){status=e.Message;}
     }
@@ -264,6 +276,8 @@ public sealed partial class SurvivalClient : MonoBehaviour {
             if(reconnectArmed&&GUILayout.Button("Annuler la reconnexion")){SaveConnectionProfile(false);Disconnect();}
         }else{
             GUILayout.Label("Checks: "+checkedIds.Count+"/"+available.Count+" | Received: "+received);
+        int drops=available.Count(IsAirdropId);if(drops>0)GUILayout.Label("Airdrops: "+checkedIds.Count(IsAirdropId)+"/"+drops);
+            if(goalGroups!=null)GUILayout.Label("Objectives: "+goalGroups.Count(g=>g.All(checkedIds.Contains))+"/"+goalGroups.Length+" ("+(goalAny?"ANY":"ALL")+")");
             if(GUILayout.Button("Disconnect")){SaveConnectionProfile(false);Disconnect();}
             if(inbox!=null){
                 GUILayout.Label("Derniers echanges Multiworld");
@@ -271,7 +285,7 @@ public sealed partial class SurvivalClient : MonoBehaviour {
                 GUILayout.Label("Recompenses disponibles : "+inbox.Pending().Count()+" | A verifier : "+inbox.UncertainCount);
                 scroll=GUILayout.BeginScrollView(scroll);
                 foreach(int i in inbox.Pending().Take(50).ToArray()){
-                    long id=inbox.Item(i);string name;if(!Catalog.Items.TryGetValue(id,out name))continue;
+                    long id=inbox.Item(i);string name;if(!Catalog.Items.TryGetValue(id,out name)||id==7100030)continue;
                     if(GUILayout.Button("#"+i+" "+name))Claim(i);
                 }
                 GUILayout.EndScrollView();
